@@ -18,7 +18,7 @@ import static org.mockito.ArgumentMatchers.*;
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT) @AutoConfigureMockMvc @ActiveProfiles("test")
 class AdminApiTests {
  static final LocalJwt jwt=new LocalJwt();
- @DynamicPropertySource static void properties(DynamicPropertyRegistry r){r.add("app.security.issuer",()->jwt.issuer);}
+ @DynamicPropertySource static void properties(DynamicPropertyRegistry r){r.add("app.security.issuer",()->jwt.issuer+"/realms/local-test");r.add("app.security.jwks-uri",jwt::jwksUri);}
  @AfterAll static void stop(){jwt.close();}
  @Autowired MockMvc mvc;@MockitoBean AmqpAdmin broker;@MockitoBean KafkaAdminService kafkaAdmin;
  @org.springframework.boot.test.web.server.LocalServerPort int httpPort;
@@ -118,7 +118,7 @@ class AdminApiTests {
  @Test void adminRequiresItsOwnScopeAndSignature()throws Exception{
   mvc.perform(post("/api/rabbitmq/queues")).andExpect(status().isUnauthorized());
   mvc.perform(post("/api/rabbitmq/queues").header("Authorization",jwt.bearer("pedidos/read pedidos/write"))).andExpect(status().isForbidden());
-  mvc.perform(post("/api/rabbitmq/queues").header("Authorization",jwt.token(jwt.claims("rabbitmq/admin").claim("client_id","wrong"),jwt.key))).andExpect(status().isUnauthorized());
+  mvc.perform(post("/api/rabbitmq/queues").header("Authorization",jwt.token(jwt.claims("rabbitmq/admin").audience("other-api"),jwt.key))).andExpect(status().isUnauthorized());
  }
  @Test void createsKafkaTopicForKafkaAdmins()throws Exception{
   mvc.perform(post("/api/kafka/topics").header("Authorization",jwt.bearer("kafka/admin"))

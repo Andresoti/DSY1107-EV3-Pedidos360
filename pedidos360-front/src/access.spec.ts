@@ -8,7 +8,7 @@ import { User } from 'oidc-client-ts';
 import { AuthService } from './auth';
 import { CONFIG, parseConfig } from './config';
 import { authGuard, tokenInterceptor } from './access';
-const config = parseConfig({authority:'https://issuer.example',clientId:'public',logoutDomain:'https://login.example',redirectUri:'http://localhost:4200/callback',logoutRedirectUri:'http://localhost:4200/',apiBaseUrl:'http://localhost:8080/gateway',workerApiBaseUrl:'http://localhost:8081',scopes:'openid email pedidos/read pedidos/write'});
+const config = parseConfig({authority:'https://issuer.example',clientId:'public',logoutDomain:'https://login.example',redirectUri:'http://localhost:4200/callback',logoutRedirectUri:'http://localhost:4200/',apiBaseUrl:'http://localhost:8080/gateway',workerApiBaseUrl:'http://localhost:8081',scopes:'openid pedidos/read pedidos/write'});
 export function validUser(scope = 'pedidos/read pedidos/write') { return new User({access_token:'secret-access',token_type:'Bearer',scope,expires_at:Math.floor(Date.now()/1000)+300,profile:{sub:'subject',iss:config.authority,aud:'public',iat:1,exp:9999999999}}); }
 describe('protected navigation and token transport', () => {
  beforeEach(() => { TestBed.configureTestingModule({providers:[{provide:CONFIG,useValue:config},provideRouter([]),provideHttpClient(withInterceptors([tokenInterceptor])),provideHttpClientTesting()]}); });

@@ -16,10 +16,14 @@ class SecurityConfigurationTests {
     }
 
     @Test void refusesBlankIssuer() {
-        assertThrows(IllegalArgumentException.class, () -> configuration.jwtDecoder("", "client", ""));
+        assertThrows(IllegalArgumentException.class, () -> configuration.jwtDecoder("", "http://issuer.invalid/keys", "api"));
     }
 
-    @Test void refusesBlankClientId() {
-        assertThrows(IllegalArgumentException.class, () -> configuration.jwtDecoder("https://issuer.invalid", " ", ""));
+    @Test void refusesBlankJwksUri() {
+        assertThrows(IllegalArgumentException.class, () -> configuration.jwtDecoder("https://issuer.invalid", " ", "api"));
+    }
+
+    @Test void refusesBlankAudience() {
+        assertThrows(IllegalArgumentException.class, () -> configuration.jwtDecoder("https://issuer.invalid", "https://issuer.invalid/keys", " "));
     }
 }

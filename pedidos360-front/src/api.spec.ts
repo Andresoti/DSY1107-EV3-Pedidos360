@@ -7,7 +7,7 @@ import { OrdersApi, validateOrder } from './api';
 import { CONFIG, parseConfig } from './config';
 import { AuthService } from './auth';
 import { tokenInterceptor } from './access';
-const config=parseConfig({authority:'https://issuer.example',clientId:'public',logoutDomain:'https://login.example',redirectUri:'http://localhost:4200/callback',logoutRedirectUri:'http://localhost:4200/',apiBaseUrl:'http://localhost:8080',workerApiBaseUrl:'http://localhost:8081',scopes:'openid email pedidos/read pedidos/write'});
+const config=parseConfig({authority:'https://issuer.example',clientId:'public',logoutDomain:'https://login.example',redirectUri:'http://localhost:4200/callback',logoutRedirectUri:'http://localhost:4200/',apiBaseUrl:'http://localhost:8080',workerApiBaseUrl:'http://localhost:8081',scopes:'openid pedidos/read pedidos/write'});
 const order={id:1,cliente:'Ada',producto:'Book',cantidad:2,estado:'CREATED'};
 const metric={customer:'Ada',totalOrders:2,totalUnits:5,lastOrderId:2,lastOrderAt:'2026-10-24T12:00:00Z',lastProduct:'Pen'};
 describe('order validation', () => {

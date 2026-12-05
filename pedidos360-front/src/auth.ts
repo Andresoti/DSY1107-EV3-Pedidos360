@@ -4,6 +4,7 @@ import { CONFIG, RuntimeConfig } from './config';
 export function authSettings(config: RuntimeConfig): UserManagerSettings {
  return { authority: config.authority, client_id: config.clientId, redirect_uri: config.redirectUri,
  response_type: 'code', scope: config.scopes, disablePKCE: false, automaticSilentRenew: false, requestTimeoutInSeconds:15,
+ post_logout_redirect_uri: config.logoutRedirectUri,
  stateStore: new WebStorageStateStore({store: sessionStorage}),
  userStore: new WebStorageStateStore({store: new InMemoryWebStorage()}) };
 }
@@ -50,15 +51,38 @@ export class AuthService {
  }
  hasScope(scope: string): boolean { return !!this.token && !!this.user()?.scope?.split(/\s+/).includes(scope); }
  async logout(navigate = (url: string) => location.assign(url)): Promise<void> {
-  this.generation++;
+  const generation=++this.generation;
+  const user=this.user();
   this.user.set(null);
   const manager=this.manager;
-  this.replaceManager();
-  await manager.removeUser();
-  const url = new URL('/logout', this.config.logoutDomain);
-  url.searchParams.set('client_id', this.config.clientId);
-  url.searchParams.set('logout_uri', this.config.logoutRedirectUri);
-  navigate(url.toString());
+  if (!user) { this.replaceManager(); return; }
+  if (this.config.logoutDomain) {
+   try {
+    await this.withDeadline(()=>manager.removeUser());
+    if (generation !== this.generation) throw new Error('Session changed');
+    const url=new URL('/logout',this.config.logoutDomain);
+    url.searchParams.set('client_id',this.config.clientId);
+    url.searchParams.set('logout_uri',this.config.logoutRedirectUri);
+    this.replaceManager();
+    navigate(url.toString());
+    return;
+   } catch {
+    this.failOperation(generation,manager);
+    throw new Error('Sign-out could not complete. Please try again.');
+   }
+  }
+  this.navigationOverrides.set(manager,navigate);
+  try {
+   await this.withDeadline(()=>manager.signoutRedirect({
+    id_token_hint:user.id_token,
+    post_logout_redirect_uri:this.config.logoutRedirectUri
+   }));
+   if (generation !== this.generation) throw new Error('Session changed');
+   this.replaceManager();
+  } catch {
+   this.failOperation(generation,manager);
+   throw new Error('Sign-out could not complete. Please try again.');
+  } finally { this.navigationOverrides.delete(manager); }
  }
  private failOperation(generation:number,manager:UserManager):void {
   if (generation !== this.generation) return;
@@ -76,6 +100,7 @@ export class AuthService {
   finally { clearTimeout(timer); }
  }
  private readonly config = inject(CONFIG);
+ private readonly navigationOverrides = new WeakMap<UserManager,(url:string)=>void>();
  private invalidateManager=()=>{};
  private manager=this.createManager();
  private replaceManager():void {
@@ -84,6 +109,7 @@ export class AuthService {
  }
  private createManager():UserManager {
   let active=true;
+  let manager!:UserManager;
   const settings=authSettings(this.config);
   const store=settings.userStore!;
   // Reject before the library can store a late user or raise userLoaded.
@@ -94,7 +120,7 @@ export class AuthService {
    getAllKeys:()=>store.getAllKeys()
   };
   let closeRedirect=()=>{};
-  const manager=new UserManager(settings,{
+  manager=new UserManager(settings,{
    prepare:async()=>({
     navigate:async({url})=>{
      if (!active) throw new Error('Session changed');
@@ -102,6 +128,12 @@ export class AuthService {
       const cleanup=()=>{ window.removeEventListener('pageshow',shown); closeRedirect=()=>{}; };
       const shown=()=>{ cleanup(); resolve({url:window.location.href}); };
       closeRedirect=()=>{ cleanup(); reject(new Error('Session changed')); };
+      const override=this.navigationOverrides.get(manager);
+      if (override) {
+       try { override(url); cleanup(); resolve({url}); }
+       catch (error) { cleanup(); reject(error); }
+       return;
+      }
       window.addEventListener('pageshow',shown);
       try { window.self.location.assign(url); }
       catch (error) { cleanup(); reject(error); }

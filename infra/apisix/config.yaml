@@ -1,0 +1,24 @@
+deployment:
+  role: traditional
+  role_traditional:
+    config_provider: etcd
+  admin:
+    admin_key:
+      - name: local-admin
+        key: ${{APISIX_ADMIN_KEY}}
+        role: admin
+    admin_listen:
+      ip: 0.0.0.0
+      port: 9180
+    allow_admin:
+      - 0.0.0.0/0
+    enable_admin_cors: false
+    admin_key_required: true
+  etcd:
+    host:
+      - "http://etcd:2379"
+    prefix: /apisix
+    timeout: 30
+plugins:
+  - cors
+  - openid-connect

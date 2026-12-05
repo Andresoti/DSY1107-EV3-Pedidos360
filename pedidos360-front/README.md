@@ -30,18 +30,18 @@ Production reads `/assets/config.json` with `cache: no-store` before Angular boo
 
 | Key | Meaning |
 | --- | --- |
-| `authority` | Cognito user-pool OIDC issuer, not the Hosted UI domain |
+| `authority` | OIDC issuer URL; local Compose uses the Keycloak realm issuer |
 | `clientId` | Public app client without a client secret |
-| `logoutDomain` | Cognito Hosted UI origin |
+| `logoutDomain` | Optional HTTPS Cognito managed-login origin; omit for standard OIDC end-session logout |
 | `redirectUri` | Registered frontend callback, e.g. `http://localhost:4200/callback` |
 | `logoutRedirectUri` | Registered post-logout URL, e.g. `http://localhost:4200/` |
 | `apiBaseUrl` | Browser-reachable order API/gateway base, no `/api/pedidos` suffix |
 | `workerApiBaseUrl` | Browser-reachable worker base; omitted/empty defaults to `apiBaseUrl` |
-| `scopes` | Space-separated `openid email pedidos/read pedidos/write` |
+| `scopes` | Space-separated `openid pedidos/read pedidos/write` |
 
-All URLs must use HTTPS, except HTTP loopback development URLs. Query strings, fragments, and embedded credentials are rejected. Local defaults are API `http://localhost:8080` and worker `http://localhost:8081`. In production both API values normally point to the same Gateway base. Both API servers must allow the frontend origin in CORS; never use Docker service names in browser-facing URLs.
+All URLs must use HTTPS, except HTTP loopback development URLs and the explicitly allowed local Keycloak issuer. Query strings, fragments, and embedded credentials are rejected. The default local Compose configuration sends both API base URLs through the APISIX gateway at `http://localhost:9080`. In production both API values normally point to the same gateway base. The gateway handles browser CORS; backend CORS remains restricted to the configured frontend origin. Never use Docker service names in browser-facing URLs.
 
-Enable Cognito authorization code flow for the public client, allow the exact callback and logout URLs, and allow the two custom resource-server scopes. The hosted page handles registration if self-service signup is enabled. The frontend does not invent signup parameters or offer a local authentication bypass.
+The local Compose Keycloak realm imports the public `pedidos360-web` client, with authorization-code flow, PKCE S256, and the exact callback/logout URLs. For a different OIDC provider, register the same public-client settings and API scopes at that provider. The frontend does not invent signup parameters or offer a local authentication bypass.
 
 The OIDC library generates/verifies PKCE and transaction state; each sign-in sends a new nonce. Tokens remain in memory, and only temporary OIDC transaction data is kept in sessionStorage. Reloading requires sign-in again. No silent refresh is enabled. Expired sessions and HTTP 401 offer sign-in; HTTP 403 explains missing permission. Bearer tokens are attached only to the exact configured order, results, and metrics endpoint URLs, with fetch redirects rejected.
 
@@ -65,4 +65,4 @@ docker run --rm -p 127.0.0.1:4200:80 \
 
 The parent Compose project can build context `./pedidos360-front`, publish 4200:80, and mount its public JSON at the same path. Nginx serves callback/order SPA routes with a fallback to index.html, but missing assets/config return 404 rather than HTML. Runtime JSON is never cached. Security headers include CSP, nosniff, frame denial, and no-referrer. Terminate HTTPS and configure HSTS at the production gateway/edge.
 
-Unit/component tests cover configuration, real PKCE/state consumption and nonce rejection, session/logout behavior, route guards, token restrictions, API contracts/errors, and order/results/metrics UI. Real Cognito credentials and live backend infrastructure are not part of this subtree's tests; validate the complete hosted login and end-to-end API flow after configuring the parent environment.
+Unit/component tests cover configuration, real PKCE/state consumption and nonce rejection, session/logout behavior, route guards, token restrictions, API contracts/errors, and order/results/metrics UI. Validate the local Keycloak/APISIX integration by starting the parent Compose stack; AWS identity and deployment remain separate cloud-only checks.

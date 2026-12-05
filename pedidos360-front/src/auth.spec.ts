@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { OidcClient, UserManager, User } from 'oidc-client-ts';
 import { AuthService, authSettings } from './auth';
 import { CONFIG, parseConfig } from './config';
-const config = parseConfig({authority:'https://authority.example/pool',clientId:'public',logoutDomain:'https://login.example',redirectUri:'http://localhost:4200/callback',logoutRedirectUri:'http://localhost:4200/',apiBaseUrl:'http://localhost:8080',scopes:'openid email pedidos/read pedidos/write'});
+const config = parseConfig({authority:'https://authority.example/pool',clientId:'public',redirectUri:'http://localhost:4200/callback',logoutRedirectUri:'http://localhost:4200/',apiBaseUrl:'http://localhost:8080',scopes:'openid pedidos/read pedidos/write'});
 describe('OIDC session', () => {
  beforeEach(() => { sessionStorage.clear(); TestBed.configureTestingModule({providers:[{provide:CONFIG,useValue:config}]}); });
  it('integrates real PKCE transaction consumption and nonce rejection through the OIDC library',async()=> {
@@ -110,16 +110,48 @@ describe('OIDC session', () => {
   expect(auth.user()).toBeNull(); expect(replace).toHaveBeenCalledWith({},document.title,'/callback');
   replace.mockRestore();
  });
- it('awaits local removal before navigating to Cognito logout', async () => {
+ it('awaits local removal before navigating to the OIDC end-session request', async () => {
   let finish!: () => void;
+  const createSignout = vi.spyOn(OidcClient.prototype,'createSignoutRequest').mockResolvedValue({
+   url:'https://authority.example/pool/connect/logout?id_token_hint=id-token&post_logout_redirect_uri=http%3A%2F%2Flocalhost%3A4200%2F'
+  } as Awaited<ReturnType<OidcClient['createSignoutRequest']>>);
   const remove = vi.spyOn(UserManager.prototype,'removeUser').mockImplementation(() => new Promise<void>(resolve => {finish = resolve;}));
   const auth = TestBed.inject(AuthService); const navigate = vi.fn();
+  const user=new User({access_token:'access',id_token:'id-token',token_type:'Bearer',expires_at:Math.floor(Date.now()/1000)+300,profile:{sub:'subject',iss:config.authority,aud:config.clientId,iat:1,exp:9999999999}});
+  auth.user.set(user);
+  const storedUser=vi.spyOn(UserManager.prototype,'getUser').mockResolvedValue(user);
   const pending = auth.logout(navigate); expect(navigate).not.toHaveBeenCalled();
-  finish(); await pending;
+  await vi.waitFor(() => expect(remove).toHaveBeenCalledOnce());
+  expect(createSignout).not.toHaveBeenCalled();
+  finish();
+  await vi.waitFor(() => expect(createSignout).toHaveBeenCalledWith(expect.objectContaining({id_token_hint:'id-token',post_logout_redirect_uri:config.logoutRedirectUri})));
+  await pending;
   const url = new URL(navigate.mock.calls[0][0]);
-  expect(url.origin).toBe(config.logoutDomain); expect(url.pathname).toBe('/logout');
-  expect(url.searchParams.get('client_id')).toBe(config.clientId); expect(url.searchParams.get('logout_uri')).toBe(config.logoutRedirectUri);
-  expect(auth.token).toBeNull(); remove.mockRestore();
+  expect(url.origin).toBe('https://authority.example'); expect(url.pathname).toBe('/pool/connect/logout');
+  expect(url.searchParams.get('id_token_hint')).toBe('id-token');
+  expect(url.searchParams.get('post_logout_redirect_uri')).toBe(config.logoutRedirectUri);
+  expect(auth.token).toBeNull(); remove.mockRestore(); createSignout.mockRestore(); storedUser.mockRestore();
+ });
+ it('uses Cognito managed-login logout when a legacy logout domain is configured', async () => {
+  const legacyConfig=parseConfig({...config,logoutDomain:'https://login.example'});
+  TestBed.overrideProvider(CONFIG,{useValue:legacyConfig});
+  let finish!:()=>void;
+  const remove=vi.spyOn(UserManager.prototype,'removeUser').mockImplementation(()=>new Promise<void>(resolve=>{finish=resolve;}));
+  const createSignout=vi.spyOn(OidcClient.prototype,'createSignoutRequest').mockResolvedValue({url:'https://authority.example/end-session'} as Awaited<ReturnType<OidcClient['createSignoutRequest']>>);
+  try {
+   const auth=TestBed.inject(AuthService); const navigate=vi.fn();
+   auth.user.set(new User({access_token:'access',id_token:'id-token',token_type:'Bearer',expires_at:Math.floor(Date.now()/1000)+300,profile:{sub:'subject',iss:legacyConfig.authority,aud:legacyConfig.clientId,iat:1,exp:9999999999}}));
+   const pending=auth.logout(navigate);
+   expect(navigate).not.toHaveBeenCalled();
+   await vi.waitFor(()=>expect(remove).toHaveBeenCalledOnce());
+   expect(createSignout).not.toHaveBeenCalled();
+   finish(); await pending;
+   const url=new URL(navigate.mock.calls[0][0]);
+   expect(url.origin).toBe('https://login.example'); expect(url.pathname).toBe('/logout');
+   expect(url.searchParams.get('client_id')).toBe(legacyConfig.clientId);
+   expect(url.searchParams.get('logout_uri')).toBe(legacyConfig.logoutRedirectUri);
+   expect(auth.token).toBeNull();
+  } finally { remove.mockRestore(); createSignout.mockRestore(); }
  });
  it('reactively clears the session when the access token expires', async () => {
   vi.useFakeTimers();

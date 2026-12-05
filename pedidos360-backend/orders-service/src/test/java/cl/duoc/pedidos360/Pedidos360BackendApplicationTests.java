@@ -42,12 +42,14 @@ class Pedidos360BackendApplicationTests {
     private static final RSAKey KEY;
     private static final HttpServer JWKS;
     private static final String ISSUER;
+    private static final String JWKS_URI;
     static {
         try {
             KEY = new RSAKeyGenerator(2048).keyID("ephemeral-test-key").generate();
             JWKS = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-            ISSUER = "http://127.0.0.1:" + JWKS.getAddress().getPort();
-            JWKS.createContext("/.well-known/jwks.json", exchange -> {
+            ISSUER = "http://127.0.0.1:" + JWKS.getAddress().getPort() + "/realms/local-test";
+            JWKS_URI = ISSUER + "/protocol/openid-connect/certs";
+            JWKS.createContext("/realms/local-test/protocol/openid-connect/certs", exchange -> {
                 byte[] body = new JWKSet(KEY.toPublicJWK()).toString().getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(200, body.length);
@@ -59,6 +61,7 @@ class Pedidos360BackendApplicationTests {
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
         registry.add("app.security.issuer", () -> ISSUER);
+        registry.add("app.security.jwks-uri", () -> JWKS_URI);
         registry.add("app.cors.allowed-origins", () -> "http://localhost:4200,http://localhost:4300");
     }
     @AfterAll static void stopJwks() { JWKS.stop(0); }
@@ -70,7 +73,6 @@ class Pedidos360BackendApplicationTests {
     static JWTClaimsSet.Builder claims(String scope) {
         return new JWTClaimsSet.Builder().issuer(ISSUER).subject("local-user")
                 .issueTime(Date.from(Instant.now())).expirationTime(Date.from(Instant.now().plusSeconds(300)))
-                .claim("token_use", "access").claim("client_id", "local-test-client")
                 .audience("local-test-api").claim("scope", scope);
     }
     static String token(JWTClaimsSet.Builder claims, RSAKey key) throws Exception {
@@ -102,18 +104,14 @@ class Pedidos360BackendApplicationTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"issuer", "client", "tokenUse", "audience", "missingAudience", "missingExpiry", "missingClient", "missingTokenUse"})
-    void rejectsInvalidCognitoClaims(String invalid) throws Exception {
+    @ValueSource(strings = {"issuer", "audience", "missingAudience", "missingExpiry"})
+    void rejectsInvalidOidcClaims(String invalid) throws Exception {
         var claims = claims("pedidos/read");
         switch (invalid) {
             case "issuer" -> claims.issuer("https://wrong.invalid");
-            case "client" -> claims.claim("client_id", "wrong-client");
-            case "tokenUse" -> claims.claim("token_use", "id");
             case "audience" -> claims.audience("wrong-api");
             case "missingAudience" -> claims.claim("aud", null);
             case "missingExpiry" -> claims.expirationTime(null);
-            case "missingClient" -> claims.claim("client_id", null);
-            case "missingTokenUse" -> claims.claim("token_use", null);
             default -> throw new IllegalArgumentException(invalid);
         }
         mvc.perform(get("/api/pedidos").header("Authorization", "Bearer " + token(claims, KEY)))
@@ -122,8 +120,6 @@ class Pedidos360BackendApplicationTests {
 
     static Stream<org.junit.jupiter.params.provider.Arguments> malformedClaimTypes() {
         return Stream.of(
-                org.junit.jupiter.params.provider.Arguments.of("token_use", java.util.Map.of("value", "access")),
-                org.junit.jupiter.params.provider.Arguments.of("client_id", java.util.List.of("local-test-client")),
                 org.junit.jupiter.params.provider.Arguments.of("aud", java.util.Map.of("value", "local-test-api")),
                 org.junit.jupiter.params.provider.Arguments.of("exp", "not-a-date"),
                 org.junit.jupiter.params.provider.Arguments.of("nbf", java.util.Map.of("value", 1)),
@@ -321,9 +317,10 @@ class Pedidos360BackendApplicationTests {
                 .andExpect(status().isOk()).andExpect(content().json("[]"));
     }
 
-    @Test void acceptsCognitoAccessTokenWithoutAudienceWhenNotConfigured() throws Exception {
-        var decoder = new cl.duoc.pedidos360.common.config.SecurityConfig().jwtDecoder(ISSUER, "local-test-client", "");
-        var decoded = decoder.decode(token(claims("pedidos/read").claim("aud", null), KEY));
+    @Test void decoderUsesConfiguredOidcJwksUriAndRequiresApiAudience() throws Exception {
+        var decoder = new cl.duoc.pedidos360.common.config.SecurityConfig()
+                .jwtDecoder(ISSUER, JWKS_URI, "local-test-api");
+        var decoded = decoder.decode(token(claims("pedidos/read"), KEY));
         Assertions.assertEquals("local-user", decoded.getSubject());
     }
 

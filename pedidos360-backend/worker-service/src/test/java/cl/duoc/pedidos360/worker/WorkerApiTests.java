@@ -14,7 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest @AutoConfigureMockMvc @ActiveProfiles("test")
 class WorkerApiTests {
  static final LocalJwt jwt=new LocalJwt();
- @DynamicPropertySource static void properties(DynamicPropertyRegistry r){r.add("app.security.issuer",()->jwt.issuer);}
+ @DynamicPropertySource static void properties(DynamicPropertyRegistry r){r.add("app.security.issuer",()->jwt.issuer+"/realms/local-test");r.add("app.security.jwks-uri",jwt::jwksUri);}
  @AfterAll static void stop(){jwt.close();}
  @Autowired MockMvc mvc;@Autowired ResultService results;@Autowired CustomerMetricsService metrics;@Autowired JdbcTemplate jdbc;
  @BeforeEach void clean(){jdbc.update("delete from customer_metric");jdbc.update("delete from analytics_event_identity");jdbc.update("delete from processing_result");jdbc.update("delete from event_identity");}
@@ -42,7 +42,7 @@ class WorkerApiTests {
  @Test void readRequiresSignedAccessTokenAndReadScope()throws Exception{
   mvc.perform(get("/api/results")).andExpect(status().isUnauthorized());
   mvc.perform(get("/api/results").header("Authorization",jwt.bearer("pedidos/write"))).andExpect(status().isForbidden());
-  mvc.perform(get("/api/results").header("Authorization",jwt.token(jwt.claims("pedidos/read").claim("token_use","id"),jwt.key))).andExpect(status().isUnauthorized());
+  mvc.perform(get("/api/results").header("Authorization",jwt.token(jwt.claims("pedidos/read").audience("other-api"),jwt.key))).andExpect(status().isUnauthorized());
  }
  @Test void deniesUnlistedRoutesAndAllowsOnlyPublicPing()throws Exception{
   mvc.perform(get("/api/public/ping")).andExpect(status().isOk());

@@ -8,7 +8,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { App, CallbackPage, LoginPage, routes } from './app';
 import { AuthService } from './auth';
 import { CONFIG, parseConfig } from './config';
-const config=parseConfig({authority:'https://issuer.example',clientId:'public',logoutDomain:'https://login.example',redirectUri:'http://localhost:4200/callback',logoutRedirectUri:'http://localhost:4200/',apiBaseUrl:'http://localhost:8080',scopes:'openid email pedidos/read pedidos/write'});
+const config=parseConfig({authority:'https://issuer.example',clientId:'public',logoutDomain:'https://login.example',redirectUri:'http://localhost:4200/callback',logoutRedirectUri:'http://localhost:4200/',apiBaseUrl:'http://localhost:8080',scopes:'openid pedidos/read pedidos/write'});
 describe('application routing',()=> {
  beforeEach(()=>TestBed.configureTestingModule({providers:[{provide:CONFIG,useValue:config},provideRouter(routes),provideHttpClient(),provideHttpClientTesting()]}));
  it('exposes an accessible application title and awaits logout with error feedback',async()=> {
@@ -22,7 +22,7 @@ describe('application routing',()=> {
  it('protects the order route and provides real hosted sign-in/registration',async()=> {
   const login=vi.spyOn(TestBed.inject(AuthService),'login').mockResolvedValue();
   const harness=await RouterTestingHarness.create('/orders');
-  expect(TestBed.inject(Router).url).toBe('/'); expect(harness.routeNativeElement!.textContent).toContain('Sign in or register');
+  expect(TestBed.inject(Router).url).toBe('/'); expect(harness.routeNativeElement!.textContent).toContain('Sign in or register'); expect(harness.routeNativeElement!.textContent).toContain('configured identity provider');
   harness.routeNativeElement!.querySelector('button')!.click(); await harness.fixture.whenStable(); expect(login).toHaveBeenCalledOnce();
  });
  it('routes a verified callback to protected orders without retaining the callback URL',async()=> {

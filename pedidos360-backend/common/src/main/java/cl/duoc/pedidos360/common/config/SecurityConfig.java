@@ -36,29 +36,28 @@ public class SecurityConfig {
     @Bean
     public JwtDecoder jwtDecoder(
             @Value("${app.security.issuer}") String issuer,
-            @Value("${app.security.client-id}") String clientId,
-            @Value("${app.security.audience:}") String audience) {
-        Assert.hasText(issuer, "JWT issuer is required");
-        Assert.hasText(clientId, "JWT client ID is required");
-        var decoder = NimbusJwtDecoder
-                .withJwkSetUri(issuer + "/.well-known/jwks.json").build();
-        OAuth2TokenValidator<Jwt> cognito = jwt -> {
+            @Value("${app.security.jwks-uri}") String jwksUri,
+            @Value("${app.security.audience}") String audience) {
+        Assert.hasText(issuer, "OIDC issuer is required");
+        Assert.hasText(jwksUri, "OIDC JWKS URI is required");
+        Assert.hasText(audience, "OIDC API audience is required");
+        var decoder = NimbusJwtDecoder.withJwkSetUri(jwksUri).build();
+        OAuth2TokenValidator<Jwt> oidcClaims = jwt -> {
             // Match Spring's scope/scp precedence before authority conversion.
             Object scope = jwt.getClaims().get("scope");
             if (scope == null) scope = jwt.getClaims().get("scp");
             boolean validScope = scope == null || scope instanceof String
                     || (scope instanceof java.util.Collection<?> values
                         && values.stream().allMatch(String.class::isInstance));
-            if (validScope && jwt.getExpiresAt() != null && "access".equals(jwt.getClaimAsString("token_use"))
-                    && clientId.equals(jwt.getClaimAsString("client_id"))
-                    && (audience.isBlank() || (jwt.getAudience() != null && jwt.getAudience().contains(audience)))) {
+            boolean validAudience = jwt.getAudience() != null && jwt.getAudience().contains(audience);
+            if (validScope && validAudience && jwt.getExpiresAt() != null) {
                 return OAuth2TokenValidatorResult.success();
             }
             return OAuth2TokenValidatorResult.failure(
                     new OAuth2Error("invalid_token", "Invalid access token", null));
         };
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                JwtValidators.createDefaultWithIssuer(issuer), cognito));
+                JwtValidators.createDefaultWithIssuer(issuer), oidcClaims));
         return decoder;
     }
 

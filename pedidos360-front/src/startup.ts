@@ -6,7 +6,7 @@ export async function startApplication(bootstrap:(config:RuntimeConfig)=>Promise
   if (target) {
    const heading=document.createElement('h1'); heading.textContent='Pedidos360';
    const message=document.createElement('p'); message.setAttribute('role','alert');
-   message.textContent='Startup configuration error. Check /assets/config.json and the public Cognito settings, then reload.';
+   message.textContent='Startup configuration error. Check /assets/config.json and the public OIDC settings, then reload.';
    target.replaceChildren(heading,message);
   }
  }

@@ -1,22 +1,30 @@
 # Pedidos360 EV3 — local development
 
-This workspace contains an Angular frontend, Spring Boot services, PostgreSQL, a two-node RabbitMQ cluster, and a three-broker Kafka cluster. It is a local development stack; `docker compose up` does not create or deploy AWS resources.
+This workspace contains an Angular frontend, Spring Boot services, PostgreSQL, a two-node RabbitMQ cluster, a three-broker Kafka cluster, Keycloak, Apache APISIX, and etcd. The default Compose flow is a local demonstration; it does not create or deploy AWS resources.
 
 ## Start the local stack
 
 Requirements: Docker Engine with the Compose plugin. The frontend standalone workflow additionally uses the Node/npm versions and commands documented in `pedidos360-front/README.md`.
 
-1. Copy the local environment template and replace its placeholders:
+1. Copy the local environment template and replace every placeholder with local-only values:
 
    ```sh
    cp .env.example .env
    ```
 
-   Set a local database password, RabbitMQ username/password, and one shared RabbitMQ Erlang cookie. Set `COGNITO_ISSUER` to the user-pool issuer and `COGNITO_CLIENT_ID` to its public app-client ID. The optional `COGNITO_AUDIENCE` may remain empty when the token has no separate audience requirement. `.env` is ignored by Git; never commit it.
+   Set unique passwords for PostgreSQL, RabbitMQ, Keycloak, the demo user, and the APISIX Keycloak client; set an APISIX admin key and one shared RabbitMQ Erlang cookie. Use only alphanumeric values for the gateway client secret and demo user's password because the local realm template substitutes these values at startup. These values are for this local demo only. `.env` is ignored by Git; never commit it.
 
-2. Configure the public frontend values in `config/frontend.json` (or point `FRONTEND_CONFIG_PATH` at another JSON file). Set the matching user-pool authority, public client ID, Hosted UI logout domain, registered loopback callback/logout URLs, browser-reachable API URLs, and scopes. This file is public configuration: never put a client secret, token, password, or AWS credential in it.
+2. Map the local Keycloak hostname to loopback on the host. Add this line to `/etc/hosts` (or the Windows hosts file):
 
-3. Render and start the stack:
+   ```text
+   127.0.0.1 id.pedidos360.test
+   ```
+
+   This keeps the browser-visible OIDC issuer identical to the issuer in tokens while Docker services reach the same hostname through the host gateway.
+
+3. `config/frontend.json` is preconfigured for the local public Keycloak client and API gateway. It contains public settings only; never put a client secret, token, password, or AWS credential in it.
+
+4. Render and start the stack:
 
    ```sh
    docker compose config --quiet
@@ -24,9 +32,9 @@ Requirements: Docker Engine with the Compose plugin. The frontend standalone wor
    docker compose ps
    ```
 
-   The stack includes Kafka UI at `http://localhost:8090`. The frontend is at `http://localhost:4200`; the orders API, worker API, and administration API are on ports `8080`, `8081`, and `8082` respectively. Kafka host listeners use ports `9092`–`9094`.
+   The frontend is at `http://localhost:4200`; sign in with the local `demo` user configured by `DEMO_USER_PASSWORD`. Keycloak is at `http://id.pedidos360.test:8083`, APISIX at `http://localhost:9080`, and Kafka UI at `http://localhost:8090`. Use the gateway URL for API requests; backend containers are not intended to be addressed directly by the browser. Kafka host listeners use ports `9092`–`9094`.
 
-4. Follow startup or service errors with:
+5. Follow startup or service errors with:
 
    ```sh
    docker compose logs --follow orders worker rabbit-admin
@@ -34,7 +42,7 @@ Requirements: Docker Engine with the Compose plugin. The frontend standalone wor
 
    Stop containers without deleting persistent database/broker volumes with `docker compose down`. Do not add `--volumes` unless you intentionally want to erase the local data.
 
-The committed frontend JSON is a placeholder, so it permits static UI startup but not hosted sign-in. Protected APIs require a real, valid access token; there is no local authentication bypass. Configure the matching Cognito/OIDC application and scopes before testing login or protected API operations. Only the public ping endpoint is anonymous.
+The local realm import creates the public PKCE client, the API audience mapper, and a demo user. Protected APIs require a valid signed access token with the expected issuer, API audience, and route-specific scope; there is no local authentication bypass. Only the public ping endpoint is anonymous. Do not reuse these local demo credentials outside this environment.
 
 ## Event and metrics flow
 
@@ -62,7 +70,7 @@ npm run build
 npm audit
 ```
 
-The Compose build runs `clean verify` for each backend image and builds the frontend image. Automated tests cover the service contracts and error paths; live Cognito authentication and AWS deployment are separate external checks.
+The Compose build runs `clean verify` for each backend image and builds the frontend image. Automated tests cover service contracts and error paths. The local Keycloak/APISIX integration can be tested entirely on the host; AWS deployment remains a separate, unapproved activity.
 
 ## Cloud-only checks
 

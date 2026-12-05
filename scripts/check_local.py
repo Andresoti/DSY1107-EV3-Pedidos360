@@ -69,7 +69,7 @@ class LocalChecks:
         self.database_password = secrets.token_urlsafe(24)
         self.compose_command = ['docker', 'compose', '--project-name', self.project,
                                 '-f', str(ROOT / 'compose.rabbitmq.yaml')]
-        self.identity = None
+        self.identity: LocalIdentity | None = None
         self.processes = {}
         self.logs = {}
         self.created_cluster = False
@@ -80,6 +80,13 @@ class LocalChecks:
         self.ports = {module: free_port() for module in ['orders-service', 'worker-service', 'rabbit-admin-service']}
         self.db_port = free_port()
         self.passed = []
+
+    @property
+    def identity_fixture(self) -> LocalIdentity:
+        identity = self.identity
+        if identity is None:
+            raise RuntimeError('Identity fixture has not been started')
+        return identity
 
     def run(self, args, *, input=None, env=None, timeout=180, allow_missing=False):
         result = subprocess.run(args, input=input, env=env or self.env,
@@ -136,8 +143,10 @@ class LocalChecks:
         jar = BACKEND / module / 'target' / (module + '-0.0.1-SNAPSHOT.jar')
         assert jar.is_file(), f'Build required: {jar}'
         environment = self.env.copy()
-        environment.update(SERVER_PORT=str(self.ports[module]), COGNITO_ISSUER=self.identity.issuer,
-                           COGNITO_CLIENT_ID=self.identity.client_id, COGNITO_AUDIENCE='',
+        identity = self.identity_fixture
+        environment.update(SERVER_PORT=str(self.ports[module]), OIDC_ISSUER=identity.issuer,
+                           OIDC_JWKS_URI=identity.issuer + '/.well-known/jwks.json',
+                           OIDC_AUDIENCE='pedidos360-api',
                            RABBITMQ_ADDRESSES=','.join('127.0.0.1:' + self.env[name]
                                for name in ['RABBITMQ_AMQP_PORT1', 'RABBITMQ_AMQP_PORT2']),
                            CORS_ALLOWED_ORIGINS=self.frontend_origin,
@@ -189,7 +198,7 @@ class LocalChecks:
         assert result['routed'] is routed, 'Unexpected exchange routing outcome'
 
     def results(self):
-        return self.http(self.base('worker-service'), '/api/results', token=self.identity.access_token())
+        return self.http(self.base('worker-service'), '/api/results', token=self.identity_fixture.access_token())
 
     def note(self, label):
         self.passed.append(label)
@@ -226,15 +235,16 @@ class LocalChecks:
         orders = self.base('orders-service')
         worker = self.base('worker-service')
         admin = self.base('rabbit-admin-service')
-        token = self.identity.access_token()
+        identity = self.identity_fixture
+        token = identity.access_token()
         for base, path in [(orders, '/api/pedidos'), (worker, '/api/results'), (admin, '/api/rabbitmq/queues')]:
             self.http(base, path, status=401)
             self.http(base, path, token='malformed', status=401)
-        self.http(orders, '/api/pedidos', token=self.identity.access_token('pedidos/write'), status=403)
+        self.http(orders, '/api/pedidos', token=identity.access_token('pedidos/write'), status=403)
         self.http(admin, '/api/rabbitmq/queues', method='POST', body={'name': 'denied', 'durable': True},
-                  token=self.identity.access_token('pedidos/read pedidos/write'), status=403)
-        self.http(orders, '/api/pedidos', token=self.identity.access_token(client_id='wrong-client'), status=401)
-        self.note('real HTTP 401/403 and signed JWT client validation')
+                  token=identity.access_token('pedidos/read pedidos/write'), status=403)
+        self.http(orders, '/api/pedidos', token=identity.access_token(aud='wrong-api'), status=401)
+        self.note('real HTTP 401/403 and signed JWT audience validation')
         self.http(orders, '/api/pedidos', method='POST', body={'cliente': '', 'producto': 'Item', 'cantidad': 0}, token=token, status=400)
         self.http(orders, '/api/pedidos', method='POST', body={'cliente': 'Bad\0name', 'producto': 'Item', 'cantidad': 1}, token=token, status=400)
         order = self.http(orders, '/api/pedidos', method='POST', body={'cliente': 'Synthetic integration', 'producto': 'Test item', 'cantidad': 2}, token=token, status=201)
@@ -373,11 +383,12 @@ class LocalChecks:
         self.note('orders survive broker outage and pending Rabbit messages publish after cluster recovery')
 
     def serve_browser(self, image):
-        config = {'authority': self.identity.issuer, 'clientId': self.identity.client_id,
-                  'logoutDomain': self.identity.issuer, 'redirectUri': self.frontend_origin + '/callback',
+        identity = self.identity_fixture
+        config = {'authority': identity.issuer, 'clientId': identity.client_id,
+                  'redirectUri': self.frontend_origin + '/callback',
                   'logoutRedirectUri': self.frontend_origin + '/',
                   'apiBaseUrl': self.base('orders-service'), 'workerApiBaseUrl': self.base('worker-service'),
-                  'scopes': 'openid email pedidos/read pedidos/write'}
+                  'scopes': 'openid pedidos/read pedidos/write'}
         path = Path(self.work.name) / 'public-frontend.json'
         path.write_text(json.dumps(config))
         self.run(['docker', 'run', '--detach', '--rm', '--name', self.frontend_container,

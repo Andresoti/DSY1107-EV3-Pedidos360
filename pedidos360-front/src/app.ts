@@ -21,7 +21,7 @@ export class App {
 }
 @Component({selector:'app-login',imports:[RouterLink],template:`
  <section aria-labelledby="login-heading"><h2 id="login-heading">Welcome</h2>
- <p>Sign in with Cognito to create orders and view processing results. Registration is available on the hosted sign-in page when enabled by your provider.</p>
+ <p>Sign in through the configured identity provider to create orders and view processing results. Registration is available on the hosted sign-in page when enabled by your provider.</p>
  @if (auth.token) { <a routerLink="/orders">Open orders</a> }
  @else { <button type="button" (click)="login()" [disabled]="busy()">{{busy() ? 'Opening sign-in…' : 'Sign in or register'}}</button> }
  @if (error()) { <p role="alert">{{error()}}</p> }</section>`})

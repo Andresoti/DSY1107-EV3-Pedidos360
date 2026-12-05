@@ -25,7 +25,7 @@ class IdentityFixtureTests(unittest.TestCase):
 
     def authorize(self):
         args = {'client_id': self.fixture.client_id, 'redirect_uri': 'http://localhost:4200/callback',
-                'response_type': 'code', 'scope': 'openid email pedidos/read pedidos/write',
+                'response_type': 'code', 'scope': 'openid pedidos/read pedidos/write',
                 'state': 'transaction-state', 'nonce': 'transaction-nonce', 'code_challenge_method': 'S256',
                 'code_challenge': base64.urlsafe_b64encode(hashlib.sha256(self.verifier.encode()).digest()).rstrip(b'=').decode()}
         opener = urllib.request.build_opener(NoRedirect())

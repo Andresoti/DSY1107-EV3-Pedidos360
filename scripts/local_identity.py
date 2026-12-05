@@ -129,7 +129,7 @@ class LocalIdentity:
         return (content + b'.' + encode(signature)).decode()
 
     def access_token(self, scope='pedidos/read pedidos/write rabbitmq/admin', **overrides):
-        claims = {'client_id': self.client_id, 'token_use': 'access', 'scope': scope}
+        claims = {'client_id': self.client_id, 'token_use': 'access', 'aud': 'pedidos360-api', 'scope': scope}
         claims.update(overrides)
         return self.signed(claims)
 

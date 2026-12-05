@@ -1,0 +1,62 @@
+{
+  "realm": "pedidos360-local",
+  "enabled": true,
+  "clients": [
+    {
+      "clientId": "pedidos360-web",
+      "name": "Pedidos360 local browser app",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://localhost:4200/callback"],
+      "webOrigins": ["http://localhost:4200"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:4200/"
+      },
+      "defaultClientScopes": ["pedidos/read", "pedidos/write", "pedidos360-api-audience"],
+      "optionalClientScopes": ["kafka/read"]
+    },
+    {
+      "clientId": "pedidos360-gateway",
+      "name": "Pedidos360 local API gateway",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "__GATEWAY_CLIENT_SECRET__",
+      "standardFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "directAccessGrantsEnabled": false
+    }
+  ],
+  "clientScopes": [
+    {"name": "pedidos/read", "protocol": "openid-connect", "attributes": {"include.in.token.scope": "true", "display.on.consent.screen": "false"}},
+    {"name": "pedidos/write", "protocol": "openid-connect", "attributes": {"include.in.token.scope": "true", "display.on.consent.screen": "false"}},
+    {"name": "kafka/read", "protocol": "openid-connect", "attributes": {"include.in.token.scope": "true", "display.on.consent.screen": "false"}},
+    {"name": "kafka/admin", "protocol": "openid-connect", "attributes": {"include.in.token.scope": "true", "display.on.consent.screen": "false"}},
+    {"name": "rabbitmq/admin", "protocol": "openid-connect", "attributes": {"include.in.token.scope": "true", "display.on.consent.screen": "false"}},
+    {
+      "name": "pedidos360-api-audience",
+      "protocol": "openid-connect",
+      "attributes": {"include.in.token.scope": "false", "display.on.consent.screen": "false"},
+      "protocolMappers": [{
+        "name": "Pedidos360 API audience",
+        "protocol": "openid-connect",
+        "protocolMapper": "oidc-audience-mapper",
+        "consentRequired": false,
+        "config": {"included.client.audience": "pedidos360-api", "access.token.claim": "true", "id.token.claim": "false"}
+      }]
+    }
+  ],
+  "users": [{
+    "username": "demo",
+    "enabled": true,
+    "emailVerified": true,
+    "firstName": "Demo",
+    "lastName": "Pedidos360",
+    "email": "demo@example.invalid",
+    "credentials": [{"type": "password", "value": "__DEMO_USER_PASSWORD__", "temporary": false}],
+    "clientRoles": {}
+  }]
+}

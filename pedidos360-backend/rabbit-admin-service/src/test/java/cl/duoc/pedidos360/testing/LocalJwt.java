@@ -14,9 +14,10 @@ public final class LocalJwt implements AutoCloseable {
  public LocalJwt(){try{
   key=new RSAKeyGenerator(2048).keyID("ephemeral").generate();server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
   issuer="http://127.0.0.1:"+server.getAddress().getPort();
-  server.createContext("/.well-known/jwks.json",exchange->{byte[] data=new JWKSet(key.toPublicJWK()).toString().getBytes(StandardCharsets.UTF_8);exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(200,data.length);try(var out=exchange.getResponseBody()){out.write(data);}});server.start();
+  server.createContext("/realms/local-test/protocol/openid-connect/certs",exchange->{byte[] data=new JWKSet(key.toPublicJWK()).toString().getBytes(StandardCharsets.UTF_8);exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(200,data.length);try(var out=exchange.getResponseBody()){out.write(data);}});server.start();
  }catch(Exception e){throw new IllegalStateException(e);}}
- public JWTClaimsSet.Builder claims(String scope){return new JWTClaimsSet.Builder().issuer(issuer).subject("test-user").issueTime(new Date()).expirationTime(Date.from(Instant.now().plusSeconds(300))).claim("token_use","access").claim("client_id","local-test-client").claim("scope",scope);}
+ public String jwksUri(){return issuer+"/realms/local-test/protocol/openid-connect/certs";}
+ public JWTClaimsSet.Builder claims(String scope){return new JWTClaimsSet.Builder().issuer(issuer+"/realms/local-test").subject("test-user").issueTime(new Date()).expirationTime(Date.from(Instant.now().plusSeconds(300))).audience("local-test-api").claim("scope",scope);}
  public String bearer(String scope)throws Exception{return token(claims(scope),key);}
  public String token(JWTClaimsSet.Builder claims,RSAKey signingKey)throws Exception{
   var jwt=new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(),claims.build());jwt.sign(new RSASSASigner(signingKey));return "Bearer "+jwt.serialize();

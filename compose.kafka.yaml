@@ -96,7 +96,7 @@ services:
     volumes:
       - kafka1-data:/var/lib/kafka/data
     healthcheck:
-      test: [CMD-SHELL, "cub kafka-ready -b localhost:9092 3 5"]
+      test: [CMD-SHELL, "cub kafka-ready -b localhost:29092 3 5"]
       interval: 10s
       timeout: 10s
       retries: 15
@@ -122,7 +122,7 @@ services:
     volumes:
       - kafka2-data:/var/lib/kafka/data
     healthcheck:
-      test: [CMD-SHELL, "cub kafka-ready -b localhost:9092 3 5"]
+      test: [CMD-SHELL, "cub kafka-ready -b localhost:29092 3 5"]
       interval: 10s
       timeout: 10s
       retries: 15
@@ -148,7 +148,7 @@ services:
     volumes:
       - kafka3-data:/var/lib/kafka/data
     healthcheck:
-      test: [CMD-SHELL, "cub kafka-ready -b localhost:9092 3 5"]
+      test: [CMD-SHELL, "cub kafka-ready -b localhost:29092 3 5"]
       interval: 10s
       timeout: 10s
       retries: 15

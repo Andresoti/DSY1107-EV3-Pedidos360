@@ -15,10 +15,11 @@ java -jar rabbit-admin-service/target/rabbit-admin-service-0.0.1-SNAPSHOT.jar
 docker build --build-arg MODULE=orders-service -t pedidos360-orders .
 ```
 
-Every service requires `COGNITO_ISSUER`, `COGNITO_CLIENT_ID`, `RABBITMQ_ADDRESSES`
-(comma-separated host:port), `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD`.
-`COGNITO_AUDIENCE` is optional. Access tokens require signature, issuer, expiry,
-`token_use=access`, matching `client_id`, and route-specific scopes.
+Every service requires `OIDC_ISSUER`, `OIDC_JWKS_URI`, `OIDC_AUDIENCE`,
+`RABBITMQ_ADDRESSES` (comma-separated host:port), `RABBITMQ_USERNAME`, and
+`RABBITMQ_PASSWORD`. Access tokens require a valid signature, matching issuer,
+unexpired token, the configured API audience, and route-specific scopes. The
+validator is OIDC-provider agnostic; it does not depend on Cognito-only claims.
 `CORS_ALLOWED_ORIGINS` is a comma-separated explicit allowlist (default localhost:4200).
 Set `SERVER_PORT` to 8080 / 8081 / 8082 respectively (default 8080).
 Orders and workers additionally require `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`.

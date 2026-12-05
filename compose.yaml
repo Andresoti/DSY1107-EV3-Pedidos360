@@ -3,15 +3,80 @@ include:
   - compose.rabbitmq.yaml
   - compose.kafka.yaml
 x-application-environment: &application-environment
-  COGNITO_ISSUER: ${COGNITO_ISSUER:?Set COGNITO_ISSUER}
-  COGNITO_CLIENT_ID: ${COGNITO_CLIENT_ID:?Set COGNITO_CLIENT_ID}
-  COGNITO_AUDIENCE: ${COGNITO_AUDIENCE:-}
+  OIDC_ISSUER: http://id.pedidos360.test:8083/realms/pedidos360-local
+  OIDC_JWKS_URI: http://id.pedidos360.test:8083/realms/pedidos360-local/protocol/openid-connect/certs
+  OIDC_AUDIENCE: pedidos360-api
   CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:4200}
   RABBITMQ_ADDRESSES: rabbit1:5672,rabbit2:5672
   KAFKA_BOOTSTRAP_SERVERS: kafka1:29092,kafka2:29092,kafka3:29092
   RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:?Set RABBITMQ_USERNAME}
   RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
 services:
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.17
+    command: [etcd, --advertise-client-urls, "http://etcd:2379", --listen-client-urls, "http://0.0.0.0:2379"]
+    healthcheck:
+      test: [CMD, etcdctl, endpoint, health]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.3.5
+    entrypoint: [/bin/sh, -c]
+    command:
+      - >-
+        case "$${APISIX_KEYCLOAK_CLIENT_SECRET}$${DEMO_USER_PASSWORD}" in *[!A-Za-z0-9_-]*) echo 'Realm substitutions must use only letters, digits, underscore, or hyphen' >&2; exit 1;; esac;
+        mkdir -p /opt/keycloak/data/import;
+        sed -e "s|__GATEWAY_CLIENT_SECRET__|$${APISIX_KEYCLOAK_CLIENT_SECRET}|g"
+        -e "s|__DEMO_USER_PASSWORD__|$${DEMO_USER_PASSWORD}|g"
+        /realm-template.json > /opt/keycloak/data/import/pedidos360-local-realm.json
+        && exec /opt/keycloak/bin/kc.sh start-dev --import-realm --health-enabled=true
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?Set KC_BOOTSTRAP_ADMIN_PASSWORD}
+      KC_HOSTNAME: http://id.pedidos360.test:8083
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_PORT: 8083
+      APISIX_KEYCLOAK_CLIENT_SECRET: ${APISIX_KEYCLOAK_CLIENT_SECRET:?Set APISIX_KEYCLOAK_CLIENT_SECRET}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?Set DEMO_USER_PASSWORD}
+    ports:
+      - 127.0.0.1:8083:8083
+    volumes:
+      - ./infra/keycloak/realm-template.json:/realm-template.json:ro
+    networks:
+      default:
+        aliases:
+          - id.pedidos360.test
+    healthcheck:
+      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9000'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+  apisix:
+    image: apache/apisix:3.14.0-debian
+    environment:
+      APISIX_ADMIN_KEY: ${APISIX_ADMIN_KEY:?Set APISIX_ADMIN_KEY}
+      APISIX_KEYCLOAK_CLIENT_SECRET: ${APISIX_KEYCLOAK_CLIENT_SECRET:?Set APISIX_KEYCLOAK_CLIENT_SECRET}
+    ports:
+      - 127.0.0.1:9080:9080
+    volumes:
+      - ./infra/apisix/config.yaml:/usr/local/apisix/conf/config.yaml:ro
+    depends_on:
+      etcd:
+        condition: service_healthy
+  apisix-init:
+    image: curlimages/curl:8.12.1
+    entrypoint: [sh, /bootstrap-routes.sh]
+    environment:
+      APISIX_ADMIN_KEY: ${APISIX_ADMIN_KEY:?Set APISIX_ADMIN_KEY}
+    volumes:
+      - ./infra/apisix/bootstrap-routes.sh:/bootstrap-routes.sh:ro
+    depends_on:
+      apisix:
+        condition: service_started
+      keycloak:
+        condition: service_healthy
   database:
     image: postgres:17
     environment:
@@ -34,8 +99,7 @@ services:
       context: ./pedidos360-backend
       args:
         MODULE: orders-service
-    ports:
-      - 127.0.0.1:8080:8080
+
     environment:
       <<: *application-environment
       SERVER_PORT: 8080
@@ -55,8 +119,7 @@ services:
       context: ./pedidos360-backend
       args:
         MODULE: worker-service
-    ports:
-      - 127.0.0.1:8081:8081
+
     environment:
       <<: *application-environment
       SERVER_PORT: 8081
@@ -76,8 +139,7 @@ services:
       context: ./pedidos360-backend
       args:
         MODULE: rabbit-admin-service
-    ports:
-      - 127.0.0.1:8082:8082
+
     environment:
       <<: *application-environment
       SERVER_PORT: 8082
@@ -88,6 +150,9 @@ services:
         condition: service_completed_successfully
   frontend:
     build: ./pedidos360-front
+    depends_on:
+      apisix-init:
+        condition: service_completed_successfully
     ports:
       - 127.0.0.1:4200:80
     volumes:

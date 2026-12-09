@@ -17,3 +17,5 @@
 config/frontend.local.json
 # Local planning and verification notes are not part of the source delivery.
 tasks/
+# Course rubrics and the delivery report are kept out of the source repository.
+rubrica/

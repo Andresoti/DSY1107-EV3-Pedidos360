@@ -39,6 +39,11 @@ class WorkerApiTests {
   mvc.perform(get("/api/metrics")).andExpect(status().isUnauthorized());
   mvc.perform(get("/api/metrics").header("Authorization",jwt.bearer("pedidos/write"))).andExpect(status().isForbidden());
  }
+ @Test void metricsViewRequiresSignedAccessTokenAndReadScope()throws Exception{
+  mvc.perform(get("/api/metrics/view")).andExpect(status().isUnauthorized());
+  mvc.perform(get("/api/metrics/view").header("Authorization",jwt.bearer("pedidos/write"))).andExpect(status().isForbidden());
+  mvc.perform(get("/api/metrics/view").header("Authorization",jwt.bearer("pedidos/read"))).andExpect(status().isOk());
+ }
  @Test void readRequiresSignedAccessTokenAndReadScope()throws Exception{
   mvc.perform(get("/api/results")).andExpect(status().isUnauthorized());
   mvc.perform(get("/api/results").header("Authorization",jwt.bearer("pedidos/write"))).andExpect(status().isForbidden());

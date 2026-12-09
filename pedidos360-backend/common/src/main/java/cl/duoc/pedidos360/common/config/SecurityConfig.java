@@ -85,7 +85,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/public/ping").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/pedidos", "/api/results", "/api/metrics").hasAuthority("SCOPE_pedidos/read")
+                .requestMatchers(HttpMethod.GET, "/api/pedidos", "/api/results", "/api/metrics", "/api/metrics/view").hasAuthority("SCOPE_pedidos/read")
                 .requestMatchers(HttpMethod.GET, "/api/kafka/**").hasAnyAuthority("SCOPE_kafka/read", "SCOPE_kafka/admin")
                 .requestMatchers(HttpMethod.POST, "/api/kafka/topics").hasAuthority("SCOPE_kafka/admin")
                 .requestMatchers(HttpMethod.PATCH, "/api/kafka/topics/*/configs").hasAuthority("SCOPE_kafka/admin")

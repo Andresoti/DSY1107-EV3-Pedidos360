@@ -1,6 +1,9 @@
 package cl.duoc.pedidos360.worker;
 
+import java.util.Map;
+import org.apache.kafka.common.TopicPartition;
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.listener.ConsumerSeekAware;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
@@ -11,15 +14,22 @@ import tools.jackson.databind.ObjectMapper;
  * Second consumer of pedidos.metricas, in its own consumer group, feeding CustomerMetricsView.
  * A null payload is a tombstone and removes the customer from the view.
  * Invalid snapshots go to the DLT through the shared error handler.
+ * The view lives in memory, so every partition assignment replays the compacted topic
+ * from the beginning; otherwise a restart would resume from the committed offset with an empty view.
  */
 @Component
-public class CustomerMetricsViewListener {
+public class CustomerMetricsViewListener implements ConsumerSeekAware {
     private final ObjectMapper mapper;
     private final CustomerMetricsView view;
 
     public CustomerMetricsViewListener(ObjectMapper mapper, CustomerMetricsView view) {
         this.mapper = mapper;
         this.view = view;
+    }
+
+    @Override
+    public void onPartitionsAssigned(Map<TopicPartition, Long> assignments, ConsumerSeekCallback callback) {
+        callback.seekToBeginning(assignments.keySet());
     }
 
     @KafkaListener(

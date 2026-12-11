@@ -5,7 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import org.apache.kafka.common.TopicPartition;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.kafka.listener.ConsumerSeekAware.ConsumerSeekCallback;
 import tools.jackson.databind.json.JsonMapper;
 
 class CustomerMetricsViewTests {
@@ -66,5 +71,19 @@ class CustomerMetricsViewTests {
         assertThrows(PermanentMessageException.class, () -> listener.consume(null, ANA_V1));
         assertThrows(PermanentMessageException.class, () -> listener.consume("Ana", "{not json"));
         assertTrue(view.list().isEmpty());
+    }
+
+    @Test
+    void replaysAssignedPartitionsFromTheBeginningToRebuildTheView() {
+        var callback = Mockito.mock(ConsumerSeekCallback.class);
+        var p0 = new TopicPartition("pedidos.metricas", 0);
+        var p1 = new TopicPartition("pedidos.metricas", 1);
+
+        listener.onPartitionsAssigned(Map.of(p0, 5L, p1, 9L), callback);
+
+        var captor = org.mockito.ArgumentCaptor.forClass(java.util.Collection.class);
+        Mockito.verify(callback).seekToBeginning(captor.capture());
+        assertTrue(captor.getValue().containsAll(List.of(p0, p1)));
+        assertEquals(2, captor.getValue().size());
     }
 }

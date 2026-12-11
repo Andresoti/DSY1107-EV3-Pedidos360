@@ -43,12 +43,13 @@ scripts/               Scripts de verificación local
    - a **RabbitMQ**, para tareas (notificaciones, documentos, tickets);
    - a **Kafka**, al tópico `pedidos.eventos`.
 5. `worker-service` lee `pedidos.eventos`, actualiza las métricas del cliente en Postgres y publica el resultado en `pedidos.metricas`.
+   El mismo servicio también consume `pedidos.metricas` (grupo `pedidos360-metrics-view`) y guarda en memoria la última métrica de cada cliente, disponible en `GET /api/metrics/view`.
 6. El frontend muestra las métricas con el botón **Refresh metrics** (no se actualiza solo).
 
 ```text
 Frontend → APISIX → orders-service → Postgres (pedido + outbox)
                                    ↘ RabbitMQ (colas de tareas)
-                                   ↘ Kafka pedidos.eventos → worker-service → pedidos.metricas
+                                   ↘ Kafka pedidos.eventos → worker-service → pedidos.metricas → worker-service (vista)
 ```
 
 ## RabbitMQ
@@ -82,7 +83,9 @@ Si un mensaje no se puede procesar, el worker lo rechaza sin reencolar, pasa por
 
 - La **clave** de cada mensaje es el cliente, así los eventos de un mismo cliente quedan en orden.
 - El productor usa `acks=all` e idempotencia: el mensaje se da por enviado cuando al menos 2 réplicas lo tienen.
-- El consumidor usa el grupo `pedidos360-customer-metrics` con 3 hilos (uno por partición).
+- Hay dos grupos de consumidores:
+  - `pedidos360-customer-metrics` lee `pedidos.eventos` con 3 hilos (uno por partición).
+  - `pedidos360-metrics-view` lee `pedidos.metricas` y mantiene la última métrica de cada cliente.
 - Si un evento falla, se reintenta 2 veces y luego va a `pedidos.eventos.dlt`.
 
 ## API
@@ -95,7 +98,8 @@ Todas las rutas pasan por APISIX (`http://localhost:9080`) y necesitan un JWT v�
 | `GET /api/pedidos` | Listar pedidos | `pedidos/read` |
 | `POST /api/pedidos` | Crear pedido (responde 201) | `pedidos/write` |
 | `GET /api/results` | Resultados del procesamiento | `pedidos/read` |
-| `GET /api/metrics` | Métricas por cliente | `pedidos/read` |
+| `GET /api/metrics` | Métricas por cliente (desde Postgres) | `pedidos/read` |
+| `GET /api/metrics/view` | Última métrica por cliente (desde `pedidos.metricas`) | `pedidos/read` |
 | `/api/rabbitmq/...` | Crear y eliminar colas, exchanges y bindings | `rabbitmq/admin` |
 | `/api/kafka/...` | Ver, crear, modificar y eliminar tópicos y configuraciones; ver consumer groups | `kafka/read` o `kafka/admin` |
 
@@ -171,5 +175,5 @@ npm run build
 ## Limitaciones conocidas
 
 - Todo es local: no hay despliegue en la nube en este repo.
-- El tópico `pedidos.metricas` se publica, pero en esta versión ningún servicio lo consume; las métricas que ve el frontend se leen desde Postgres.
+- La vista de `pedidos.metricas` vive en memoria: cada vez que `worker-service` arranca, vuelve a leer el tópico desde el inicio para reconstruirla. El frontend sigue mostrando las métricas desde Postgres (`GET /api/metrics`).
 - No hay alertas ni monitoreo automático; el estado de Kafka se revisa en Kafka UI.

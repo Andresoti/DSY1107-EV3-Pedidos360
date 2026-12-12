@@ -3,7 +3,7 @@ import { InMemoryWebStorage, NavigateResponse, User, UserManager, UserManagerSet
 import { CONFIG, RuntimeConfig } from './config';
 export function authSettings(config: RuntimeConfig): UserManagerSettings {
  return { authority: config.authority, client_id: config.clientId, redirect_uri: config.redirectUri,
- response_type: 'code', scope: config.scopes, disablePKCE: false, automaticSilentRenew: false, requestTimeoutInSeconds:15,
+ response_type: 'code', scope: config.scopes, disablePKCE: false, automaticSilentRenew: true, requestTimeoutInSeconds:15,
  post_logout_redirect_uri: config.logoutRedirectUri,
  stateStore: new WebStorageStateStore({store: sessionStorage}),
  userStore: new WebStorageStateStore({store: new InMemoryWebStorage()}) };
@@ -27,6 +27,16 @@ export class AuthService {
   }
  }
  readonly user = signal<User | null>(null);
+ // A renewed token keeps the session it came from, so in-flight requests are not treated as a new sign-in.
+ private readonly renewedFrom = new WeakMap<User,User>();
+ sessionOf(user: User | null): User | null { return user ? (this.renewedFrom.get(user) ?? user) : null; }
+ private renewed(manager:UserManager,next:User):void {
+  const current=this.user();
+  // Only a silent renewal of the active session may replace it; sign-in callbacks set the user themselves.
+  if (manager !== this.manager || !current || next === current || next.profile?.sub !== current.profile?.sub) return;
+  this.renewedFrom.set(next,this.sessionOf(current)!);
+  this.user.set(next);
+ }
  constructor() {
   effect(onCleanup => {
    const user=this.user();
@@ -143,6 +153,8 @@ export class AuthService {
    }),
    callback:async()=>{}
   });
+  // Silent renewal uses the in-memory refresh token (no iframe); expiry still clears the session if it fails.
+  manager.events.addUserLoaded(user=>{ if (active) this.renewed(manager,user); });
   this.invalidateManager=()=>{
    active=false; closeRedirect();
    void manager.events.unload().catch(()=>{});

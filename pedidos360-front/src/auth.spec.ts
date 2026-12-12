@@ -294,11 +294,33 @@ describe('OIDC session', () => {
  it('uses code + PKCE with session-only transactions and memory-only users', async () => {
   const settings = authSettings(config);
   expect(settings.response_type).toBe('code'); expect(settings.disablePKCE).toBe(false);
-  expect(settings.automaticSilentRenew).toBe(false);
+  expect(settings.automaticSilentRenew).toBe(true);
   expect(settings.requestTimeoutInSeconds).toBe(15);
   await settings.stateStore!.set('transaction','temporary');
   expect(sessionStorage.getItem('oidc.transaction')).toBe('temporary');
   await settings.userStore!.set('user','secret');
   expect(sessionStorage.getItem('oidc.user')).toBeNull(); expect(localStorage.length).toBe(0);
+ });
+
+ it('keeps the session when the active manager silently renews the token for the same user', async () => {
+  const expires=Math.floor(Date.now()/1000)+300;
+  const profile={sub:'subject',iss:config.authority,aud:config.clientId,exp:9999999999,iat:1};
+  const first = new User({access_token:'first',refresh_token:'refresh',token_type:'Bearer',scope:'openid pedidos/read',expires_at:expires,profile});
+  const callback = vi.spyOn(UserManager.prototype,'signinRedirectCallback').mockResolvedValue(first);
+  try {
+   const auth = TestBed.inject(AuthService);
+   await auth.callback('http://localhost:4200/callback?code=c&state=s');
+   const manager = callback.mock.contexts[0] as UserManager;
+   const renewed = new User({access_token:'second',refresh_token:'refresh2',token_type:'Bearer',scope:'openid pedidos/read',expires_at:expires+300,profile});
+   await manager.events.load(renewed);
+   expect(auth.token).toBe('second');
+   expect(auth.sessionOf(auth.user())).toBe(first);
+   const stranger = new User({access_token:'other',token_type:'Bearer',scope:'openid pedidos/read',expires_at:expires,profile:{...profile,sub:'someone-else'}});
+   await manager.events.load(stranger);
+   expect(auth.token).toBe('second');
+   auth.user.set(null);
+   await manager.events.load(renewed);
+   expect(auth.token).toBeNull();
+  } finally { callback.mockRestore(); }
  });
 });

@@ -45,8 +45,8 @@ export class OrdersApi {
   if (!this.auth.hasScope(scope)) throw new ApiError('Missing permission: '+scope+'.',403);
  }
  private async response<T>(request:Observable<T>):Promise<T> {
-  const session=this.auth.user();
-  const check=() => { if (session !== this.auth.user()) throw new ApiError('Session changed. Please refresh after signing in.',409); };
+  const session=this.auth.sessionOf(this.auth.user());
+  const check=() => { if (session !== this.auth.sessionOf(this.auth.user())) throw new ApiError('Session changed. Please refresh after signing in.',409); };
   let data:T;
   try { data=await firstValueFrom(request.pipe(timeout(15000))); }
   catch(error) {

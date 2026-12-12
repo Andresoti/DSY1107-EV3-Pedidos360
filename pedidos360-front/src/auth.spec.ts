@@ -3,6 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { OidcClient, UserManager, User } from 'oidc-client-ts';
 import { AuthService, authSettings } from './auth';
 import { CONFIG, parseConfig } from './config';
+// MessageChannel is not faked by vi.useFakeTimers, so this yields one real macrotask.
+const realMacrotask=()=>new Promise<void>(resolve=>{ const channel=new MessageChannel(); channel.port1.onmessage=()=>{ channel.port1.close(); resolve(); }; channel.port2.postMessage(null); });
 const config = parseConfig({authority:'https://authority.example/pool',clientId:'public',redirectUri:'http://localhost:4200/callback',logoutRedirectUri:'http://localhost:4200/',apiBaseUrl:'http://localhost:8080',scopes:'openid pedidos/read pedidos/write'});
 describe('OIDC session', () => {
  beforeEach(() => { sessionStorage.clear(); TestBed.configureTestingModule({providers:[{provide:CONFIG,useValue:config}]}); });
@@ -78,9 +80,12 @@ describe('OIDC session', () => {
    const auth=TestBed.inject(AuthService);
    const result=vi.fn();
    const pending=auth.callback(config.redirectUri+'?code=x&state='+new URL(request.url).searchParams.get('state')).catch(error=>result(error.message));
+   const expectedCalls=phase === 'discovery' ? 1 : phase === 'token' ? 2 : 3;
+   // The library reaches the stalled request through real (non-timer) async work; wait for it before moving the fake clock.
+   for (let turn=0; turn<500 && fetcher.mock.calls.length<expectedCalls; turn++) await realMacrotask();
    await vi.advanceTimersByTimeAsync(10000);
    const manager=callback.mock.contexts[0] as UserManager; const loaded=vi.fn(); manager.events.addUserLoaded(loaded);
-   expect(fetcher).toHaveBeenCalledTimes(phase === 'discovery' ? 1 : phase === 'token' ? 2 : 3);
+   expect(fetcher).toHaveBeenCalledTimes(expectedCalls);
    if (ending === 'logout') await auth.logout(()=>{});
    await vi.advanceTimersByTimeAsync(4999); expect(result).not.toHaveBeenCalled();
    await vi.advanceTimersByTimeAsync(1); await pending;

@@ -25,10 +25,11 @@ services:
     entrypoint: [/bin/sh, -c]
     command:
       - >-
-        case "$${APISIX_KEYCLOAK_CLIENT_SECRET}$${DEMO_USER_PASSWORD}" in *[!A-Za-z0-9_-]*) echo 'Realm substitutions must use only letters, digits, underscore, or hyphen' >&2; exit 1;; esac;
+        case "$${APISIX_KEYCLOAK_CLIENT_SECRET}$${DEMO_USER_PASSWORD}$${ADMIN_CLIENT_SECRET}" in *[!A-Za-z0-9_-]*) echo 'Realm substitutions must use only letters, digits, underscore, or hyphen' >&2; exit 1;; esac;
         mkdir -p /opt/keycloak/data/import;
         sed -e "s|__GATEWAY_CLIENT_SECRET__|$${APISIX_KEYCLOAK_CLIENT_SECRET}|g"
         -e "s|__DEMO_USER_PASSWORD__|$${DEMO_USER_PASSWORD}|g"
+        -e "s|__ADMIN_CLIENT_SECRET__|$${ADMIN_CLIENT_SECRET}|g"
         /realm-template.json > /opt/keycloak/data/import/pedidos360-local-realm.json
         && exec /opt/keycloak/bin/kc.sh start-dev --import-realm --health-enabled=true
     environment:
@@ -39,6 +40,7 @@ services:
       KC_HTTP_PORT: 8083
       APISIX_KEYCLOAK_CLIENT_SECRET: ${APISIX_KEYCLOAK_CLIENT_SECRET:?Set APISIX_KEYCLOAK_CLIENT_SECRET}
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?Set DEMO_USER_PASSWORD}
+      ADMIN_CLIENT_SECRET: ${ADMIN_CLIENT_SECRET:?Set ADMIN_CLIENT_SECRET}
     ports:
       - 127.0.0.1:8083:8083
     volumes:

@@ -28,6 +28,19 @@
       "standardFlowEnabled": false,
       "serviceAccountsEnabled": false,
       "directAccessGrantsEnabled": false
+    },
+    {
+      "clientId": "pedidos360-admin",
+      "name": "Pedidos360 local broker administration (machine to machine)",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "__ADMIN_CLIENT_SECRET__",
+      "standardFlowEnabled": false,
+      "serviceAccountsEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "defaultClientScopes": ["kafka/read", "kafka/admin", "rabbitmq/admin", "pedidos360-api-audience"],
+      "optionalClientScopes": []
     }
   ],
   "clientScopes": [

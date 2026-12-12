@@ -103,6 +103,17 @@ Todas las rutas pasan por APISIX (`http://localhost:9080`) y necesitan un JWT v�
 | `/api/rabbitmq/...` | Crear y eliminar colas, exchanges y bindings | `rabbitmq/admin` |
 | `/api/kafka/...` | Ver, crear, modificar y eliminar tópicos y configuraciones; ver consumer groups | `kafka/read` o `kafka/admin` |
 
+Los permisos de administración (`kafka/admin`, `rabbitmq/admin`) no se entregan a los usuarios del frontend. Los tiene solo el cliente `pedidos360-admin` de Keycloak, que pide su token con *client credentials* (de máquina a máquina):
+
+```sh
+curl -s --resolve id.pedidos360.test:8083:127.0.0.1 \
+  -d grant_type=client_credentials -d client_id=pedidos360-admin \
+  -d client_secret="$ADMIN_CLIENT_SECRET" \
+  http://id.pedidos360.test:8083/realms/pedidos360-local/protocol/openid-connect/token
+```
+
+El `access_token` de la respuesta se usa como `Authorization: Bearer <token>` en las rutas `/api/rabbitmq/...` y `/api/kafka/...`.
+
 Respuestas comunes: **401** sin token o token inválido, **403** token sin el permiso necesario, **400** datos incorrectos, **503** si una dependencia (base de datos, broker) no responde. Los tres tópicos del sistema están protegidos y no se pueden borrar desde la API.
 
 Más detalle de la API y la mensajería en `pedidos360-backend/README.md`.
@@ -117,7 +128,7 @@ Necesitas **Docker** con el plugin **Compose**.
    cp .env.example .env
    ```
 
-   Ahí van las contraseñas de Postgres, RabbitMQ, Keycloak, el usuario `demo`, el secreto del cliente de APISIX y la cookie de Erlang de RabbitMQ. Para el secreto del gateway y la contraseña del usuario demo usa solo letras y números. **El `.env` no se sube a Git.**
+   Ahí van las contraseñas de Postgres, RabbitMQ, Keycloak, el usuario `demo`, el secreto del cliente de APISIX, el secreto del cliente de administración y la cookie de Erlang de RabbitMQ. Para el secreto del gateway, el del cliente de administración y la contraseña del usuario demo usa solo letras y números. **El `.env` no se sube a Git.**
 
 2. Agregar esta línea al archivo `/etc/hosts` (en Windows, al archivo hosts):
 
